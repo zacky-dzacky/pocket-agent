@@ -127,10 +127,19 @@ Telegram  <-->  agentd.py   long-polls the bot, job queue, commands, automations
 
 ## Claude Code on Termux
 
-Pocket Agent needs `claude -p "say hi"` to work inside Termux, logged in with a Claude account or with
-`ANTHROPIC_API_KEY` set. Installing Claude Code itself is outside this repo: follow the
-[Claude Code docs](https://docs.claude.com/en/docs/claude-code) for Linux arm64, then check with
-`claude -p "say hi" < /dev/null`.
+Pocket Agent needs `claude -p "say hi"` to work inside Termux, logged in with a Claude subscription or
+with `ANTHROPIC_API_KEY` set. The easiest route is the community installer
+[claude-code-android](https://github.com/ferrumclaudepilgrim/claude-code-android) (native Termux, no proot):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ferrumclaudepilgrim/claude-code-android/main/install.sh -o install.sh
+less install.sh   # read it first
+bash install.sh
+claude            # log in once
+claude -p "say hi" < /dev/null
+```
+
+Its README also covers a heavier proot-Ubuntu route that uses Anthropic's own installer.
 
 ## FAQ
 
