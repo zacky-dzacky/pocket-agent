@@ -1,0 +1,67 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# adb-reconnect: restore self-ADB at 127.0.0.1:5555 without a laptop.
+#   adb-reconnect          reconnect (wait for Wi-Fi, find Wireless debugging port, switch to tcpip 5555)
+#   adb-reconnect --dry    only report what it finds; change nothing
+# Needs: phone paired once with Wireless debugging. Optional: Termux granted WRITE_SECURE_SETTINGS,
+# so it can switch Wireless debugging on by itself after a reboot.
+set -uo pipefail
+export PATH="/data/data/com.termux/files/usr/bin:$HOME/.local/bin:$PATH"
+DEV=127.0.0.1:5555
+LOG="$HOME/.local/share/pocket-agent/adb-reconnect.log"; mkdir -p "${LOG%/*}"
+DRY=0; [[ ${1:-} == --dry ]] && DRY=1
+log(){ echo "$(date '+%F %T') $*" | tee -a "$LOG"; }
+ok(){ [[ $(adb -s $DEV get-state 2>/dev/null) == device ]]; }
+notify(){ termux-notification --id adb-reconnect --title "ADB" --content "$1" \
+  ${2:+--button1 "Retry" --button1-action "$HOME/.local/bin/adb-reconnect && $HOME/.local/bin/pocket-agent on"} 2>/dev/null; }
+
+adb start-server >/dev/null 2>&1
+adb connect $DEV >/dev/null 2>&1
+if ok && (( !DRY )); then log "already connected ($DEV)"; termux-notification-remove adb-reconnect 2>/dev/null; exit 0; fi
+
+# 1. wait for Wi-Fi (Wireless debugging needs a real Wi-Fi network): 90 s at boot, 10 s for a dry run
+for i in $(seq $(( DRY ? 2 : 18 ))); do
+  termux-wifi-connectioninfo 2>/dev/null | /system/bin/grep -q '"supplicant_state": "COMPLETED"' && break
+  sleep 5
+done
+
+# 2. make sure Wireless debugging is on (only possible with WRITE_SECURE_SETTINGS)
+if [[ $(settings get global adb_wifi_enabled 2>/dev/null) != 1 ]]; then
+  if (( DRY )); then log "dry: Wireless debugging looks off (or unreadable)"
+  elif settings put global adb_wifi_enabled 1 2>/dev/null; then log "switched Wireless debugging on"; sleep 4
+  else log "cannot switch Wireless debugging on (no WRITE_SECURE_SETTINGS)"; fi
+fi
+
+# 3. find the random Wireless debugging port and connect through it
+ports=$(python -I - <<'PY'
+import socket, selectors
+sel = selectors.DefaultSelector(); found = []
+for base in range(30000, 50000, 2000):
+    socks = []
+    for p in range(base, base + 2000):
+        s = socket.socket(); s.setblocking(False); s.connect_ex(("127.0.0.1", p)); socks.append((s, p))
+        sel.register(s, selectors.EVENT_WRITE, p)
+    for key, _ in sel.select(timeout=0.5):
+        if key.fileobj.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0: found.append(key.data)
+    for s, _ in socks: sel.unregister(s); s.close()
+print(" ".join(map(str, found)))
+PY
+)
+log "open local ports 30000-49999: ${ports:-none}"
+for p in $ports; do
+  out=$(timeout 6 adb connect 127.0.0.1:$p 2>&1)
+  if [[ $out == *"connected to"* ]] && [[ $(adb -s 127.0.0.1:$p get-state 2>/dev/null) == device ]]; then
+    log "Wireless debugging found on port $p"
+    if (( DRY )); then log "dry: would run 'adb tcpip 5555' via port $p"; exit 0; fi
+    adb -s 127.0.0.1:$p tcpip 5555 >/dev/null 2>&1
+    for i in $(seq 10); do sleep 2; adb connect $DEV >/dev/null 2>&1; ok && break; done   # adbd restart takes 5-15 s
+    adb disconnect 127.0.0.1:$p >/dev/null 2>&1
+    break
+  fi
+  timeout 3 adb disconnect 127.0.0.1:$p >/dev/null 2>&1
+done
+
+(( DRY )) && { log "dry: no usable Wireless debugging port found"; exit 1; }
+if ok; then log "connected ($DEV)"; termux-notification-remove adb-reconnect 2>/dev/null; exit 0; fi
+log "FAILED: turn on Wireless debugging, then tap Retry"
+notify "Self-ADB is down. Turn on Wireless debugging (Wi-Fi needed), then tap Retry." retry
+exit 1

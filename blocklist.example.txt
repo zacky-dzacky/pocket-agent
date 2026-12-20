@@ -1,0 +1,5 @@
+# Extra apps Pocket Agent must never open or read (one lowercase substring per line:
+# package name or app label). Add your own bank, e-wallet and payment apps here.
+# Example:
+# com.example.mybank
+# my bank mobile

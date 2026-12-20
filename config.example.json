@@ -1,0 +1,6 @@
+{
+  "token": "123456789:YOUR-BOT-TOKEN-FROM-BOTFATHER",
+  "chat_id": null,
+  "max_context_tokens": 80000,
+  "extra_allowed_tools": []
+}

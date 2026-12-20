@@ -1,0 +1,8 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Run by Termux:Boot after each reboot: bring back self-ADB, then restart Pocket Agent if it was on.
+export PATH="/data/data/com.termux/files/usr/bin:$HOME/.local/bin:$PATH"
+termux-wake-lock
+sleep 20                          # let Wi-Fi and system services settle
+adb-reconnect || exit 1
+[[ -f $HOME/.local/share/pocket-agent/pocket-agent.on ]] && pocket-agent on
+exit 0

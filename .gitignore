@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+mcp.json
+config.json
+blocklist.txt
+*.log
+.env

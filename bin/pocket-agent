@@ -1,0 +1,29 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# pocket-agent on|off|status|logs|setup   — Telegram gateway daemon (agentd.py)
+export PATH="/data/data/com.termux/files/usr/bin:$HOME/.local/bin:$PATH"
+ST=$HOME/.local/share/pocket-agent; PID=$ST/agentd.pid; FLAG=$ST/pocket-agent.on
+CONF=$HOME/.config/pocket-agent/config.json
+running(){ [[ -f $PID ]] && kill -0 "$(cat $PID)" 2>/dev/null; }
+case ${1:-status} in
+  setup)
+    read -rsp "Paste the bot token from @BotFather: " TOKEN; echo
+    [[ $TOKEN =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || { echo "that doesn't look like a bot token"; exit 1; }
+    umask 077; mkdir -p "${CONF%/*}"
+    printf '{"token": "%s", "chat_id": null}\n' "$TOKEN" > "$CONF"; rm -f $ST/tg-offset $ST/session.json
+    echo "saved. now: pocket-agent on" ;;
+  on)
+    [[ -f $CONF ]] || { echo "not set up: pocket-agent setup"; exit 1; }
+    running && { echo "already on (pid $(cat $PID))"; exit 0; }
+    termux-wake-lock
+    nohup python -I -u "${POCKET_AGENT_DIR:-$HOME/pocket-agent}/agentd.py" >> $ST/agentd.out 2>&1 < /dev/null &
+    echo $! > $PID; touch $FLAG; sleep 3
+    if running; then echo "on (pid $!)"; tail -3 $ST/agentd.log 2>/dev/null; true
+    else echo "failed:"; tail -20 $ST/agentd.out; exit 1; fi ;;
+  off)
+    rm -f $FLAG
+    if running; then kill "$(cat $PID)"; pkill -f 'pocket-agent/pocket_mcp.py' 2>/dev/null; echo off; else echo "was not running"; fi
+    rm -f $PID ;;
+  status) running && echo "on (pid $(cat $PID))" || echo off ;;
+  logs) tail -n ${2:-30} $ST/agentd.log ;;
+  *) echo "usage: pocket-agent on|off|status|logs [n]|setup"; exit 1 ;;
+esac
