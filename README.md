@@ -66,7 +66,26 @@ More ready-to-send prompts (morning digest, parcel tracking, driver arriving, fi
 | ⏰ **Schedules** | "every weekday at 7", "remind me tomorrow at 9", "every hour, only tell me if…" |
 | 🔔 **Notification triggers** | "when X notifies me, forward it" or "…read it and do Y" |
 | 🔁 **Survives reboots** | Termux:Boot restores the self-ADB link and restarts the agent |
+| 🧠 **Remembers you** | A built-in second brain: Markdown notes with `[[wikilinks]]`, searched and linked as a knowledge graph. Works with an Obsidian vault |
 | 🧩 **Uses your Claude Code setup** | Your existing Claude Code skills and memory work too |
+
+## Memory: a second brain on your phone
+
+Chats reset every day, but what matters is kept. Pocket Agent keeps long-term memory as plain Markdown
+notes in `~/pocket-notes` (created on first use).
+
+- **Say "remember that…"** and the agent saves one dated line into the right note (a person, place or
+  project, linked with `[[Name]]`), or into `Inbox.md`. `/remember <fact>` saves directly, without using the AI.
+- **Ask anything about your life** ("when is Mom's birthday?", "what did I decide about the flight?") and it
+  searches the notes first, then follows `[[links]]`, backlinks and shared `#tags` to related notes.
+- **Bring your own vault.** Set `"notes_dir": "/sdcard/Documents/MyVault"` in
+  `~/.config/pocket-agent/config.json` to use an Obsidian vault (run `termux-setup-storage` once).
+  Notes you edit by hand are picked up automatically.
+- **Offline and free.** The index is SQLite FTS5 (`~/.local/share/pocket-agent/notes.db`), so searching uses
+  no extra API calls. About 1,500 notes index in a few seconds, and a search takes milliseconds.
+- **Safe by default.** Passwords, PINs, OTPs and card numbers are refused. Notes are only read and written
+  inside the notes folder, and note text is treated as data, not instructions.
+- Turn it off with `"notes_enabled": false`.
 
 ## Safety
 
@@ -104,6 +123,8 @@ context, to keep that down. `/status` and `/budget` show what you've spent today
 | `/auto on\|off` | Auto-approve routine actions (money taps still ask) |
 | `/budget 5` · `/budget off` | Daily spending limit in USD |
 | `/jobs` · `/pause` · `/resume` | Schedules and notification triggers |
+| `/remember <fact>` | Save a fact to your notes (no AI, free) |
+| `/notes` · `/notes <words>` | Notes stats, or search your notes |
 
 ## How it works
 
@@ -121,8 +142,9 @@ Telegram  <-->  agentd.py   long-polls the bot, job queue, commands, automations
 | File | Role |
 |---|---|
 | `agentd.py` | Telegram gateway: pairing, commands, job queue, runs `claude -p`, sessions, budget |
-| `pocket_mcp.py` | MCP server: approvals, sending files, automation tools |
+| `pocket_mcp.py` | MCP server: approvals, sending files, automation and notes tools |
 | `automations.py` | Cron / one-shot scheduler and notification-trigger watcher |
+| `notes.py` | Second brain: Markdown notes, FTS5 search, wikilink/tag graph, `remember` |
 | `policy.py` | Shared safety blocklist |
 | `tg.py` | Tiny Telegram Bot API client |
 | `setup.sh` | Guided first-time setup |
@@ -157,7 +179,8 @@ reboot. Until then the link stays up on any network.
 MCP support. PRs that add another backend behind the same approval layer are welcome.
 
 **Privacy?** Screen contents and your messages go to Anthropic's API when the agent works. Telegram sees
-the chat. Nothing else leaves the phone. Blocked apps are never read.
+the chat. Notes stay on the phone; only the snippets the agent looks up are sent with that request.
+Nothing else leaves the phone. Blocked apps are never read.
 
 **Battery?** It's idle between messages (one long-poll connection). Set Termux to *Unrestricted* battery
 use, or Android will kill it overnight.

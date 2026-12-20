@@ -10,6 +10,7 @@ from datetime import date, datetime
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tg import Bot, load_conf, save_conf, STATE
 import automations
+import notes
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
@@ -27,6 +28,7 @@ SAFE_TOOLS = [  # run without asking; everything else goes to Approve/Deny on Te
     "mcp__maestro__list_devices", "mcp__maestro__inspect_screen", "mcp__maestro__take_screenshot",
     "mcp__maestro__cheat_sheet", "mcp__pocket__send_photo", "mcp__pocket__send_file",
     "mcp__pocket__automations_list", "mcp__pocket__recent_notifications",
+    "mcp__pocket__notes_search", "mcp__pocket__notes_related", "mcp__pocket__notes_recent", "mcp__pocket__remember",
     "Bash(date)", "Bash(termux-battery-status)", "Bash(termux-wifi-connectioninfo)",
     "Bash(adb -s 127.0.0.1:5555 exec-out screencap -p:*)", "Bash(settings get:*)",
 ]
@@ -154,6 +156,15 @@ def typing(bot, chat, stop):
             pass
 
 
+def notes_line():
+    try:
+        p = notes.system_prompt()
+        return "\n" + p if p else ""
+    except Exception as e:
+        log("notes disabled for this run:", e)
+        return ""
+
+
 def run_claude(bot, chat, text, fresh=False, system_extra="", kind="chat"):
     """fresh=True: one-off session (automations), doesn't touch the chat session."""
     sid, why = (None, "") if fresh else session_id()
@@ -161,7 +172,8 @@ def run_claude(bot, chat, text, fresh=False, system_extra="", kind="chat"):
            "--strict-mcp-config", "--mcp-config", MCP,
            "--permission-prompt-tool", "mcp__pocket__approve",
            "--allowedTools", ",".join(SAFE_TOOLS + load_conf().get("extra_allowed_tools", [])),
-           "--append-system-prompt", SYSTEM.format(today=f"{datetime.now():%A %d %B %Y %H:%M}") + ("\n" + system_extra if system_extra else "")]
+           "--append-system-prompt", SYSTEM.format(today=f"{datetime.now():%A %d %B %Y %H:%M}") + notes_line()
+           + ("\n" + system_extra if system_extra else "")]
     cmd += ["--resume", sid] if sid else ["--session-id", str(uuid.uuid4())]
     env = dict(os.environ, POCKET_CHAT_ID=str(chat), POCKET_JOB_KIND=kind)
     stop = threading.Event()
@@ -371,6 +383,17 @@ def on_message(bot, conf, msg):
         bot.send(chat, "💰 " + budget_line() + ". Resets at midnight.\n/budget <usd> · /budget off")
     elif cmd == "/jobs":
         bot.send(chat, automations.summary())
+    elif cmd in ("/remember", "/notes"):
+        arg = text.split(None, 1)[1].strip() if len(text.split(None, 1)) > 1 else ""
+        try:
+            if not notes.enabled():
+                bot.send(chat, "Notes are off (config notes_enabled=false).")
+            elif cmd == "/remember":
+                bot.send(chat, "🧠 " + notes.remember(arg) if arg else "Usage: /remember Mom's birthday is 12 March")
+            else:
+                bot.send(chat, (notes.search(arg) if arg else "🧠 " + notes.stats() + "\n/notes <words> to search")[:3900])
+        except Exception as e:
+            bot.send(chat, f"⚠️ {e}")
     elif cmd == "/pause":
         open(automations.PAUSED, "w").close()
         bot.send(chat, "⏸ Automations paused (schedules and triggers). /resume to continue.")
@@ -410,6 +433,8 @@ def main():
             {"command": "auto", "description": "Auto-approve: on / off / status"},
             {"command": "budget", "description": "Daily spending limit and today's spend"},
             {"command": "jobs", "description": "Schedules and notification triggers"},
+            {"command": "remember", "description": "Save a fact to your notes"},
+            {"command": "notes", "description": "Search your notes / notes stats"},
             {"command": "pause", "description": "Pause all automations"},
             {"command": "resume", "description": "Resume automations"},
             {"command": "help", "description": "How to use me"}])
