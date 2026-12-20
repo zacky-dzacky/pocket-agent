@@ -6,6 +6,7 @@ Tools:
                hard-denies anything touching banking/payment apps, denies after a timeout.
   send_photo - send a local image (e.g. a screenshot) to the owner's Telegram chat.
   send_file  - send any local file as a document.
+  notes_search / notes_related / notes_recent / remember - the second brain (notes.py).
 Env from agentd: POCKET_CHAT_ID (owner chat), POCKET_RUN_ID (current job).
 """
 import json, os, sys, time, uuid
@@ -17,6 +18,7 @@ TIMEOUT = 300  # seconds to wait for a tap before denying
 
 from policy import BLOCKED, blocked_hit  # noqa: E402  (shared with agentd/automations)
 import automations as auto  # noqa: E402
+import notes  # noqa: E402
 
 conf = load_conf()
 bot = Bot(conf["token"])
@@ -226,6 +228,15 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
     {"name": "automation_enable", "description": "Turn a schedule or trigger on or off by id.",
      "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "enabled": {"type": "boolean"}}, "required": ["id", "enabled"]}},
+    {"name": "notes_search", "description": "Search the owner's long-term notes (second brain) by words; ranked, with snippets and note paths. Use before answering questions about the owner, their people, plans or past chats.",
+     "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}},
+    {"name": "notes_related", "description": "Knowledge-graph hop for one note (name or path): notes it links to, notes linking to it ([[wikilinks]] backlinks), and notes sharing its tags.",
+     "inputSchema": {"type": "object", "properties": {"note": {"type": "string"}}, "required": ["note"]}},
+    {"name": "notes_recent", "description": "Notes changed in the last N days (default 7).",
+     "inputSchema": {"type": "object", "properties": {"days": {"type": "number"}}}},
+    {"name": "remember", "description": "Save a lasting fact or preference to the notes: appends a dated line to `note` (a person/place/project name; created if missing) or to Inbox. Use [[Name]] in the fact to link other notes. Refuses passwords, PINs, OTPs, card numbers.",
+     "inputSchema": {"type": "object", "properties": {"fact": {"type": "string"}, "note": {"type": "string"},
+                     "tags": {"type": "array", "items": {"type": "string"}}}, "required": ["fact"]}},
     {"name": "recent_notifications", "description": "Show current Android notifications (package | title | text), to find the package name and wording for a trigger. Banking apps are hidden.",
      "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer"}}}},
 ]
@@ -255,6 +266,19 @@ def handle(m):
                 out = remove(args)
             elif name == "automation_enable":
                 out = set_enabled(args)
+            elif name.startswith("notes_") or name == "remember":
+                if not notes.enabled():
+                    raise ValueError("notes are turned off (config notes_enabled=false)")
+                if name == "notes_search":
+                    out = notes.search(args["query"], args.get("limit", 8))
+                elif name == "notes_related":
+                    out = notes.related(args["note"])
+                elif name == "notes_recent":
+                    out = notes.recent(args.get("days", 7))
+                elif name == "remember":
+                    out = notes.remember(args["fact"], args.get("note"), args.get("tags"))
+                else:
+                    raise ValueError(f"unknown tool {name}")
             elif name == "recent_notifications":
                 out = recent_notifications(args)
             else:

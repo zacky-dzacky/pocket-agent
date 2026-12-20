@@ -5,5 +5,7 @@
   "auto_approve": false,
   "idle_reset_min": 30,
   "max_context_tokens": 80000,
-  "extra_allowed_tools": []
+  "extra_allowed_tools": [],
+  "notes_enabled": true,
+  "notes_dir": "~/pocket-notes"
 }
