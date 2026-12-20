@@ -87,8 +87,8 @@ This is a personal project, not a security product. Read the code before giving 
 
 ## Cost
 
-Each message is a Claude Code run. In practice a simple question costs about $0.10–0.25 and an app task
-$0.15–0.60. Conversations reset automatically after 30 idle minutes, at midnight, or above 80k tokens of
+Each message is a Claude Code run. In practice a task costs about $0.20–1.00, typically $0.30–0.60
+(measured over 25 real tasks; app tasks with many steps cost more). Conversations reset automatically after 30 idle minutes, at midnight, or above 80k tokens of
 context, to keep that down. `/status` and `/budget` show what you've spent today.
 
 ## Telegram commands
