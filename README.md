@@ -53,6 +53,9 @@ Then try:
 - *(send a photo)* What does this say?
 - *Every weekday at 7:00 tell me the weather*
 
+More ready-to-send prompts (morning digest, parcel tracking, driver arriving, find my phone…) are in
+[RECIPES.md](RECIPES.md).
+
 ## What it can do
 
 | | |
@@ -163,11 +166,11 @@ use, or Android will kill it overnight.
 
 - [ ] Voice notes in, spoken replies out
 - [ ] Other chat gateways (Matrix, Signal, local notification replies)
-- [ ] Ready-made recipes: daily phone digest, parcel tracking, "find my phone"
+- [ ] Tested recipes: [RECIPES.md](RECIPES.md) has a first set; help test them and add yours ([#3](https://github.com/zacky-dzacky/pocket-agent/issues/3))
 - [ ] More languages in the money-tap detector
 - [ ] Alternative model backends behind the same approval layer
 
-Issues and PRs welcome. If it saved you some taps, a ⭐ helps others find it.
+Issues, PRs and recipes welcome. Questions go in [Issues](https://github.com/zacky-dzacky/pocket-agent/issues).
 
 ## License
 
