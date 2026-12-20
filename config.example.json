@@ -1,6 +1,9 @@
 {
   "token": "123456789:YOUR-BOT-TOKEN-FROM-BOTFATHER",
   "chat_id": null,
+  "daily_budget_usd": 5,
+  "auto_approve": false,
+  "idle_reset_min": 30,
   "max_context_tokens": 80000,
   "extra_allowed_tools": []
 }

@@ -1,92 +1,164 @@
 # Pocket Agent
 
-A personal AI agent that lives on an Android phone and is controlled from Telegram.
-It runs entirely on the phone inside [Termux](https://termux.dev): no server, no laptop.
+**An AI agent that lives *on* your Android phone. Text it on Telegram and it uses your apps for you.**
 
-You message your Telegram bot ("set an alarm for 6", "what's on my screen?", "every morning at 7
-send me the weather"), and the agent runs headless [Claude Code](https://docs.claude.com/en/docs/claude-code)
-with [Maestro](https://maestro.dev) to read and operate the phone's apps over a local ADB connection.
+No server. No laptop. No root. About 1,100 lines of dependency-free Python running in Termux, with
+[Claude Code](https://docs.claude.com/en/docs/claude-code) as the brain and [Maestro](https://maestro.dev) as the hands.
 
-## Features
-
-- **Chat control from Telegram.** Only the paired owner chat is served. Conversations keep context
-  and reset automatically when they grow too large.
-- **Phone control.** Claude drives apps through the Maestro MCP server (inspect screen, tap, type,
-  swipe) over self-ADB at `127.0.0.1:5555`. Screenshots can be sent back to the chat.
-- **Approvals on Telegram.** Every action outside a small read-only allowlist goes to you as an
-  Approve / Deny message. Optional auto-approve mode (`/auto on`) still always asks for taps that may
-  spend money (Pay, Checkout, Book, Order, Top up …) and for runs started by notification triggers.
-- **Hard safety blocklist.** Banking, payment and e-wallet apps are denied outright, before any
-  approval prompt, in tool inputs and in notifications. Add your own apps in a private blocklist file.
-- **Automations.** Schedules (cron or one-shot) and Android notification triggers (forward the
-  notification, or let the agent analyse it), created by just asking in chat.
-- **Survives reboots.** A Termux:Boot script restores self-ADB (finds the Wireless debugging port by
-  itself) and restarts the agent.
-- **Small and dependency-free.** About 1,000 lines of Python using only the standard library.
-
-## Architecture
+<!-- DEMO: replace with docs/demo.gif (Telegram message on the left, phone acting on the right) -->
+<p align="center"><img src="docs/demo.gif" alt="Pocket Agent demo: a Telegram message makes the phone open an app, and an Approve button appears before a Pay tap" width="720"></p>
 
 ```
-Telegram  <-->  agentd.py  (long-polls the bot, job queue, /commands, automations)
-                   |
-                   |  claude -p  --mcp-config mcp.json  --permission-prompt-tool mcp__pocket__approve
-                   v
-             Claude Code  ---> maestro MCP  ---> adb 127.0.0.1:5555 ---> Android apps
-                   |
-                   +-------> pocket MCP (pocket_mcp.py)
-                               approve (Telegram Approve/Deny + blocklist), send_photo, send_file,
-                               schedule_add, trigger_add, automations_list/remove/enable,
-                               recent_notifications
+You (Telegram, from anywhere)            Your phone, by itself
+──────────────────────────────           ─────────────────────────────────────────
+"open Clock and tell me my alarms"  ──▶  opens Clock, reads the screen, presses Home
+                                    ◀──  "5:00 AM daily, on"
+"every weekday at 7 send me the
+ weather"                           ──▶  creates a schedule, runs it every morning
+"when the driver arrives, tell me"  ──▶  watches notifications, pings you
+"book me a ride home"               ──▶  fills the app in… ⚠️ [Approve] [Deny] before "Book"
+```
+
+## Why it's different
+
+- **It runs on the phone it controls.** The phone connects to itself over Wireless debugging (`adb` to
+  `127.0.0.1`), so the agent can open, read and tap any app, from wherever you are.
+- **It's built to be safe around money.** Banking and wallet apps are blocked before the model even sees
+  them. Any tap on *Pay / Book / Checkout / Top up* always asks you first, even in auto mode.
+  Notification text is treated as untrusted input, because anyone can send you a message.
+- **It does things on its own.** You can ask for schedules ("every hour check X, tell me only if Y") and
+  notification triggers just by asking in chat.
+- **It's small enough to read.** It uses only the Python standard library and has no pip installs. Read all
+  of it in an evening before you hand it your phone.
+
+## Quick start (about 10 minutes)
+
+You need an Android phone, Wi-Fi, a Telegram account, and [Claude Code](#claude-code-on-termux) working in Termux.
+
+1. Install **Termux**, **Termux:API** and **Termux:Boot** from [F-Droid](https://f-droid.org/packages/com.termux/).
+   All three must come from the same source, so don't mix F-Droid and Play Store builds. Open each one once.
+2. In Termux:
+   ```bash
+   pkg install -y git
+   git clone https://github.com/zacky-dzacky/pocket-agent ~/pocket-agent
+   bash ~/pocket-agent/setup.sh
+   ```
+3. The wizard walks you through everything else: packages, Maestro, Wireless debugging pairing, your
+   Telegram bot, and the safety blocklist. At the end it shows `/pair 123456`. Send that to your bot.
+
+Then try:
+- *What's my battery and storage?*
+- *Take a screenshot and send it to me*
+- *Open Clock and tell me my alarms*
+- *(send a photo)* What does this say?
+- *Every weekday at 7:00 tell me the weather*
+
+## What it can do
+
+| | |
+|---|---|
+| 📱 **Use apps** | Open apps, read the screen, tap, type, swipe, and send you screenshots |
+| 💬 **Chat** | Plain language over Telegram, with context kept per conversation |
+| 🖼 **Photos** | Send a photo with a question |
+| ⏰ **Schedules** | "every weekday at 7", "remind me tomorrow at 9", "every hour, only tell me if…" |
+| 🔔 **Notification triggers** | "when X notifies me, forward it" or "…read it and do Y" |
+| 🔁 **Survives reboots** | Termux:Boot restores the self-ADB link and restarts the agent |
+| 🧩 **Uses your Claude Code setup** | Your existing Claude Code skills and memory work too |
+
+## Safety
+
+The agent can tap anything you can, so safety is built in at several layers instead of left to the model's
+judgment:
+
+1. **Deny by default.** Only read-only tools run freely. Anything else sends you an **Approve / Deny**
+   message on Telegram, and it's denied if you don't answer in 5 minutes.
+2. **Blocklist first.** Tool inputs and notifications that match banking, payment, wallet or crypto
+   apps (`policy.py` plus your private `blocklist.txt`) are refused without asking. OTP notifications never
+   reach the model.
+3. **Money taps always ask.** With `/auto on` routine actions run on their own, but taps on Pay / Book /
+   Checkout / Order / Top up, or on raw screen coordinates, still need your tap.
+4. **Prompt-injection aware.** Runs started by a notification are marked as untrusted and always need
+   approval.
+5. **Owner only.** The bot pairs with one Telegram account using a one-time code and ignores everyone else.
+6. **Spending limit.** A daily budget is on by default ($5, change it with `/budget`).
+7. **Everything is logged.** `pocket-agent logs` shows every action, approval and cost.
+
+This is a personal project, not a security product. Read the code before giving it your phone.
+
+## Cost
+
+Each message is a Claude Code run. In practice a simple question costs about $0.10–0.25 and an app task
+$0.15–0.60. Conversations reset automatically after 30 idle minutes, at midnight, or above 80k tokens of
+context, to keep that down. `/status` and `/budget` show what you've spent today.
+
+## Telegram commands
+
+| Command | |
+|---|---|
+| `/status` | What it's doing, context size, today's spend |
+| `/stop` (or just "stop") | Kill the running task |
+| `/new` | Fresh conversation |
+| `/auto on\|off` | Auto-approve routine actions (money taps still ask) |
+| `/budget 5` · `/budget off` | Daily spending limit in USD |
+| `/jobs` · `/pause` · `/resume` | Schedules and notification triggers |
+
+## How it works
+
+```
+Telegram  <-->  agentd.py   long-polls the bot, job queue, commands, automations, budget
+                   │
+                   │  claude -p --mcp-config mcp.json --permission-prompt-tool mcp__pocket__approve
+                   ▼
+             Claude Code ──▶ maestro mcp ──▶ adb 127.0.0.1:5555 ──▶ your apps
+                   │
+                   └──────▶ pocket_mcp.py   approve (Telegram buttons + blocklist), send_photo,
+                                             schedule_add, trigger_add, recent_notifications…
 ```
 
 | File | Role |
 |---|---|
-| `agentd.py` | Telegram gateway daemon: pairing, commands, job queue, runs `claude -p`, session handling |
-| `pocket_mcp.py` | stdio MCP server: approval prompts, file/photo sending, automation tools |
-| `automations.py` | cron / one-shot scheduler and notification-trigger watcher |
-| `policy.py` | shared safety blocklist |
-| `tg.py` | tiny Telegram Bot API client |
-| `bin/pocket-agent` | `on / off / status / logs / setup` |
-| `bin/adb-reconnect` | restores self-ADB without a computer |
-| `boot/00-pocket-agent` | Termux:Boot script |
+| `agentd.py` | Telegram gateway: pairing, commands, job queue, runs `claude -p`, sessions, budget |
+| `pocket_mcp.py` | MCP server: approvals, sending files, automation tools |
+| `automations.py` | Cron / one-shot scheduler and notification-trigger watcher |
+| `policy.py` | Shared safety blocklist |
+| `tg.py` | Tiny Telegram Bot API client |
+| `setup.sh` | Guided first-time setup |
+| `bin/adb-reconnect` | Restores self-ADB after a reboot, no computer needed |
 
-## Safety design
+## Claude Code on Termux
 
-1. **Deny by default.** Claude runs with a short `--allowedTools` list (read-only tools, screenshots,
-   listing). Everything else goes through `mcp__pocket__approve`, which asks you on Telegram and denies
-   after 5 minutes without an answer.
-2. **Blocklist before approval.** Any tool input or notification matching `policy.py` (plus
-   `~/.config/pocket-agent/blocklist.txt`) is refused without asking.
-3. **Money taps always ask,** even in auto-approve mode.
-4. **The agent's instructions** tell it to state what it will do before sending messages, deleting
-   or spending, and never to retry or work around a denial.
-5. **Secrets stay out of the repo.** The bot token and chat id live in
-   `~/.config/pocket-agent/config.json` (mode 600).
+Pocket Agent needs `claude -p "say hi"` to work inside Termux, logged in with a Claude account or with
+`ANTHROPIC_API_KEY` set. Installing Claude Code itself is outside this repo: follow the
+[Claude Code docs](https://docs.claude.com/en/docs/claude-code) for Linux arm64, then check with
+`claude -p "say hi" < /dev/null`.
 
-This is a personal project, not a security product. Read the code before giving it control of your phone.
+## FAQ
 
-## Setup
+**Does it need root?** No. It uses Android's own Wireless debugging, paired once with the phone itself.
 
-Requirements: Android with Termux, Termux:API and Termux:Boot (F-Droid builds), Python,
-`android-tools` (adb), Claude Code CLI logged in, and Maestro.
+**Does it work on mobile data?** The agent does. Wireless debugging needs Wi-Fi only to *reconnect* after a
+reboot. Until then the link stays up on any network.
 
-```bash
-pkg install python android-tools git termux-api
-git clone https://github.com/zacky-dzacky/pocket-agent ~/pocket-agent
-cd ~/pocket-agent && ./install.sh
-```
+**iPhone?** No. iOS doesn't allow an app to control other apps.
 
-1. Pair Wireless debugging once (Settings > Developer options > Wireless debugging > Pair device),
-   then run `adb-reconnect`. Optionally grant Termux `WRITE_SECURE_SETTINGS` so it can turn
-   Wireless debugging back on after a reboot.
-2. Create a bot with [@BotFather](https://t.me/BotFather), then `pocket-agent setup` and paste the token.
-3. Add your bank and wallet apps to `~/.config/pocket-agent/blocklist.txt`.
-4. `pocket-agent on`. A notification shows a pairing code: send `/pair <code>` to your bot.
+**Other models (GPT, Gemini, local)?** Not today. It leans on Claude Code's tool use, permission hook and
+MCP support. PRs that add another backend behind the same approval layer are welcome.
 
-## Telegram commands
+**Privacy?** Screen contents and your messages go to Anthropic's API when the agent works. Telegram sees
+the chat. Nothing else leaves the phone. Blocked apps are never read.
 
-`/new` new conversation · `/stop` cancel the running job · `/status` · `/auto on|off|status` ·
-`/jobs` schedules and triggers · `/pause`, `/resume` all automations · `/help`
+**Battery?** It's idle between messages (one long-poll connection). Set Termux to *Unrestricted* battery
+use, or Android will kill it overnight.
+
+## Roadmap (help wanted)
+
+- [ ] Voice notes in, spoken replies out
+- [ ] Other chat gateways (Matrix, Signal, local notification replies)
+- [ ] Ready-made recipes: daily phone digest, parcel tracking, "find my phone"
+- [ ] More languages in the money-tap detector
+- [ ] Alternative model backends behind the same approval layer
+
+Issues and PRs welcome. If it saved you some taps, a ⭐ helps others find it.
 
 ## License
 
