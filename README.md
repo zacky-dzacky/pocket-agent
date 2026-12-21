@@ -125,6 +125,7 @@ context, to keep that down. `/status` and `/budget` show what you've spent today
 | `/jobs` · `/pause` · `/resume` | Schedules and notification triggers |
 | `/remember <fact>` | Save a fact to your notes (no AI, free) |
 | `/notes` · `/notes <words>` | Notes stats, or search your notes |
+| `/notes rebuild` | Re-read every note (after a vault restore, or if a sync app keeps old file times) |
 
 ## How it works
 

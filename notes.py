@@ -111,20 +111,23 @@ def _parse(text):
     return text, tags, links, updated
 
 
-def reindex(force=False):
-    """Incrementally sync the index with the notes folder. Returns the number of notes."""
+def reindex(force=False, rebuild=False):
+    """Incrementally sync the index with the notes folder. Returns the number of notes.
+
+    The fast path skips files whose mtime is unchanged. Some sync clients replace a file but
+    keep its mtime, so rebuild=True clears the index and re-reads every note."""
     root = notes_dir()
     c = _db()
     with c:
         last = c.execute("SELECT v FROM meta WHERE k='scan'").fetchone()
         same_root = (c.execute("SELECT v FROM meta WHERE k='root'").fetchone() or [None])[0] == root
-        if not same_root:
+        if rebuild or not same_root:
             for t in ("files", "links", "tags", "fts"):
                 c.execute(f"DELETE FROM {t}")
             c.execute("REPLACE INTO meta VALUES('root', ?)", (root,))
         elif not force and last and time.time() - float(last[0]) < MIN_REINDEX_S:
             return c.execute("SELECT count(*) FROM files").fetchone()[0]
-        known = dict(c.execute("SELECT path, mtime FROM files"))
+        known = {} if rebuild else dict(c.execute("SELECT path, mtime FROM files"))
         seen = set()
         for d, dirs, files in os.walk(root):
             dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not x.startswith(".")]
@@ -292,6 +295,14 @@ def remember(fact, note=None, tags=None):
         os.replace(p + ".tmp", p)
     reindex(force=True)
     return f"saved to {os.path.relpath(p, root)}"
+
+
+def rebuild():
+    """Drop the index and re-read every note (for vault restores / mtime-preserving syncs)."""
+    n = reindex(rebuild=True)
+    c = _db()
+    links = c.execute("SELECT count(*) FROM links").fetchone()[0]
+    return f"Rebuilt the index: {n} notes, {links} links in {notes_dir()}"
 
 
 def stats():
