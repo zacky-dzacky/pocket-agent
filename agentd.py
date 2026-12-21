@@ -390,8 +390,10 @@ def on_message(bot, conf, msg):
                 bot.send(chat, "Notes are off (config notes_enabled=false).")
             elif cmd == "/remember":
                 bot.send(chat, "🧠 " + notes.remember(arg) if arg else "Usage: /remember Mom's birthday is 12 March")
+            elif arg.lower() == "rebuild":
+                bot.send(chat, "🧠 " + notes.rebuild())
             else:
-                bot.send(chat, (notes.search(arg) if arg else "🧠 " + notes.stats() + "\n/notes <words> to search")[:3900])
+                bot.send(chat, (notes.search(arg) if arg else "🧠 " + notes.stats() + "\n/notes <words> to search · /notes rebuild")[:3900])
         except Exception as e:
             bot.send(chat, f"⚠️ {e}")
     elif cmd == "/pause":
